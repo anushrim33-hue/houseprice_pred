@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>PriceWise — House Price Estimator</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: #f6f7fb;
+      color: #222;
+      margin: 0;
+      padding: 0 0 60px;
+    }
+    header {
+      background: #1f2937;
+      color: white;
+      padding: 28px 5%;
+    }
+    header h1 { margin: 0 0 4px; font-size: 26px; }
+    header p { margin: 0; color: #b9c0cc; font-size: 14px; }
+
+    .container {
+      max-width: 1000px;
+      margin: 30px auto;
+      padding: 0 20px;
+    }
+    .card {
+      background: white;
+      border-radius: 10px;
+      padding: 22px 26px;
+      margin-bottom: 24px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+    .card h2 {
+      margin-top: 0;
+      font-size: 18px;
+      border-bottom: 1px solid #eee;
+      padding-bottom: 10px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #eee; }
+    th { color: #555; font-weight: 600; }
+    .best-row { background: #e8f5e9; font-weight: 600; }
+
+    .badge {
+      display: inline-block;
+      background: #2563eb;
+      color: white;
+      font-size: 12px;
+      padding: 3px 9px;
+      border-radius: 12px;
+      margin-left: 8px;
+    }
+    .flag-note {
+      font-size: 13px;
+      color: #92400e;
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      padding: 8px 12px;
+      border-radius: 6px;
+      margin-bottom: 14px;
+    }
+
+    form { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+    .field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #444; }
+    input, select {
+      padding: 8px 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 14px;
+      min-width: 140px;
+    }
+    button {
+      background: #2563eb;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 6px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+
+    .result {
+      margin-top: 20px;
+      padding: 18px;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      border-radius: 8px;
+    }
+    .result .price { font-size: 26px; font-weight: 700; color: #047857; }
+    .result .range { font-size: 14px; color: #555; margin-top: 4px; }
+
+    img.chart { width: 100%; border-radius: 8px; margin-top: 10px; }
+    .footer-note { font-size: 12px; color: #888; text-align: center; margin-top: 30px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🏠 PriceWise <span class="badge">Best model: {{ best_name }}</span></h1>
+  <p>Explainable house price estimation with confidence-aware predictions and model comparison.</p>
+</header>
+
+<div class="container">
+
+  <div class="card">
+    <h2>1. Data quality check</h2>
+    <div class="flag-note">
+      {{ n_flagged }} row(s) were automatically flagged as suspicious price-per-square-foot
+      outliers and excluded from model training — simulating real-world dirty data handling.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. Model comparison (test set metrics)</h2>
+    <table>
+      <tr><th>Model</th><th>MAE</th><th>MSE</th><th>RMSE</th><th>R²</th></tr>
+      {% for name, m in results.items() %}
+      <tr class="{{ 'best-row' if name == best_name else '' }}">
+        <td>{{ name }}{{ ' ✅' if name == best_name else '' }}</td>
+        <td>${{ "{:,.0f}".format(m.MAE) }}</td>
+        <td>{{ "{:,.0f}".format(m.MSE) }}</td>
+        <td>${{ "{:,.0f}".format(m.RMSE) }}</td>
+        <td>{{ "%.3f"|format(m.R2) }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    <img class="chart" src="data:image/png;base64,{{ chart_b64 }}" alt="Model comparison chart">
+  </div>
+
+  <div class="card">
+    <h2>3. Predict a house price</h2>
+    <form method="POST">
+      <div class="field">
+        <label>Square footage</label>
+        <input type="number" name="sqft" min="400" max="6000" value="1800" required>
+      </div>
+      <div class="field">
+        <label>Bedrooms</label>
+        <input type="number" name="bedrooms" min="1" max="5" value="3" required>
+      </div>
+      <div class="field">
+        <label>Location</label>
+        <select name="location">
+          {% for loc in locations %}
+          <option value="{{ loc }}">{{ loc }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit">Predict price</button>
+    </form>
+
+    {% if prediction %}
+    <div class="result">
+      <div class="price">Predicted price: ${{ "{:,.0f}".format(prediction.price) }}</div>
+      <div class="range">
+        Confidence range (±1 RMSE): ${{ "{:,.0f}".format(prediction.low) }}
+        – ${{ "{:,.0f}".format(prediction.high) }}
+      </div>
+      <div class="range">
+        For: {{ prediction.sqft|int }} sqft, {{ prediction.bedrooms }} bed, {{ prediction.location }}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <p class="footer-note">PriceWise — built with Flask + scikit-learn · model trained on app startup</p>
+</div>
+
+</body>
+</html>
